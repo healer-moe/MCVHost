@@ -13,6 +13,7 @@
 #include <string.h>
 #include <pthread.h>
 #include <utility.h>
+#include <mc.h>
 
 #define SERVER_PORT 8080
 #define QUEUE_SIZE 10
@@ -26,21 +27,6 @@ int listen_fd;
 sem_t thread_top_fresh;
 sem_t thread_top_reload;
 sem_t thread_del_queue;
-
- int varint(char* buffer, int32_t* value){
-	*value = 0;
-	int position = 0;
-	while(1){
-		*value |= (buffer[position/7] & 0x7F) << position;
-		if (!(buffer[position/7] & 0x80)) break;
-		position+=7;
-		if (position>=32) {
-			errno=ERANGE;
-			return -1;
-		}
-	}
-	return position/7+1;
-}
 
 // Handle remote server to client forwarding
 void* ferry(void* arg){
