@@ -11,7 +11,8 @@ src_files = files(
   'src/main.c',
   'src/utility.c',
   'src/mc.c',
-  'src/network.c'
+  'src/network.c',
+  'src/thread.c'
 )
 
 # Executable

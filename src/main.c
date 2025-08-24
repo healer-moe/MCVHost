@@ -5,7 +5,6 @@
 #include <sys/socket.h>
 #include <netdb.h>
 #include <arpa/inet.h>
-#include <semaphore.h>
 #include <unistd.h>
 #include <stdint.h>
 #include <string.h>
@@ -14,19 +13,13 @@
 #include <mc.h>
 #include <logger.h>
 #include <network.h>
+#include <thread.h>
 
 #define SERVER_PORT 8080
 #define QUEUE_SIZE 10
 
-unsigned long DEL_QUEUE[QUEUE_SIZE] = {0};
-unsigned long THREADS[QUEUE_SIZE][2] = {0};
-int THREADS_TOP = 0;
-int DEL_QUEQE_TOP= 0;
 int RUN=1;
 int listen_fd;
-sem_t thread_top_fresh;
-sem_t thread_top_reload;
-sem_t thread_del_queue;
 
 int LOG_SEV = LOG_SEV_TRACE;
 
@@ -106,11 +99,7 @@ void* handle(void* arg){
 		pthread_join(ferrythread, NULL);
 		close(sfd);
 	}
-	sem_wait(&thread_del_queue);
-	DEL_QUEUE[DEL_QUEQE_TOP]=pthread_self();
-	DEL_QUEQE_TOP++;
-	sem_post(&thread_del_queue);
-	sem_post(&thread_top_reload);
+	markForDeletion(pthread_self());
 	return NULL;
 }
 
@@ -121,53 +110,12 @@ void intHandler(int dummy) {
 	shutdown(listen_fd, SHUT_RDWR);
 }
 
-// Handle thread management and cleanup
-void* updateThreads(void* arg){
-	(void) arg;
-	while(RUN){
-		sem_wait(&thread_top_reload);
-		sem_wait(&thread_del_queue);
-		for (int i=0; i<QUEUE_SIZE; i++){
-			if (DEL_QUEUE[i]==0) break;
-			for (int j=0;j<QUEUE_SIZE; j++){
-				if (DEL_QUEUE[i]==THREADS[j][0]){
-					pthread_join(DEL_QUEUE[i], NULL);
-					shutdown(THREADS[j][1],SHUT_RDWR);
-					close(THREADS[j][1]);
-					DEL_QUEUE[i]=0;
-					THREADS[j][0]=0;
-					THREADS[j][1]=0;
-					break;
-				}
-			}
-		}
-		DEL_QUEQE_TOP=0;
-		sem_post(&thread_del_queue);
-		for (THREADS_TOP=0;THREADS_TOP<QUEUE_SIZE; THREADS_TOP++){
-			if (THREADS[THREADS_TOP][0]==0) break;
-		}
-		if (THREADS_TOP==QUEUE_SIZE) THREADS_TOP=-1;
-		sem_post(&thread_top_fresh);
-	}
-	for (int i=0; i<QUEUE_SIZE; i++){
-		if (THREADS[i][0]!=0){
-			shutdown(THREADS[i][1],SHUT_RDWR);
-			pthread_join(THREADS[i][0],NULL);
-			close(THREADS[i][1]);
-		}
-	}
-	return NULL;
-}
-
 // Handle binding to port and setting up listen and master threads
 int main(int argc, char** argv)
 {
 	(void) argc;
 	(void) argv;
 	signal(SIGINT, intHandler);
-	sem_init(&thread_top_fresh, 0, 1);
-	sem_init(&thread_top_reload, 0, 0);
-	sem_init(&thread_del_queue, 0, 1);
 	listen_fd = socket(AF_INET, SOCK_STREAM, 0);
 	if (listen_fd == -1) {
 		perror("Socket Creation Failed");
@@ -187,11 +135,7 @@ int main(int argc, char** argv)
 		perror("Socket Listening Failed");
 		exit(EXIT_FAILURE);
 	}
-	pthread_t mthread;
-	if (pthread_create(&mthread, NULL, *updateThreads, NULL)!=0){
-		perror("Master Thread Creation Failed");
-		exit(EXIT_FAILURE);
-	}
+	pthread_t mthread = initThreadManager();
 	while(RUN){
 		int conn_fd = accept(listen_fd, NULL, NULL);
 		if (conn_fd<0){
@@ -205,17 +149,9 @@ int main(int argc, char** argv)
 			free(arg);
 			perror("Thread Creation Failed");
 		}
-		sem_wait(&thread_top_fresh);
-		THREADS[THREADS_TOP][0]=thread;
-		THREADS[THREADS_TOP][1]=conn_fd;
-		if(sem_post(&thread_top_reload)<0){
-			perror("Semaphore Error");
-		}
-		int test = 0;
-		sem_getvalue(&thread_top_reload, &test);
+		addThread(thread, conn_fd);
 	}
 	close(listen_fd);
-	sem_post(&thread_top_reload);
-	pthread_join(mthread, NULL);
+	closeThreadManager(mthread);
 	return EXIT_SUCCESS;
 }
