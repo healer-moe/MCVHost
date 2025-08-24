@@ -12,12 +12,13 @@
 #include <stdint.h>
 #include <string.h>
 #include <pthread.h>
+#include <utility.h>
 
 #define SERVER_PORT 8080
 #define QUEUE_SIZE 10
 
-unsigned long DEL_QUEUE[QUEUE_SIZE] = {[0 ... QUEUE_SIZE-1] = 0};
-unsigned long THREADS[QUEUE_SIZE][2] = {[0 ... QUEUE_SIZE-1] = {0,0}};
+unsigned long DEL_QUEUE[QUEUE_SIZE] = {0};
+unsigned long THREADS[QUEUE_SIZE][2] = {0};
 int THREADS_TOP = 0;
 int DEL_QUEQE_TOP= 0;
 int RUN=1;
@@ -69,19 +70,9 @@ void* handle(void* arg){
 		int len = recv(conn_fd, buffer, 1024, 0);
 		if (len==0) break;
 		if (!uplink){
-			for (int i=0; i<len; i++){
-				if (i%8==0) printf("\n %03d: ",i/8);
-				printf("%02hhx ",buffer[i]);
-			}
-			printf("\n");
-			for (int i=0; i<len; i++){
-				if (i%8==0) printf("\n %03d: ",i/8);
-				if (buffer[i]>31 && buffer[i]<127)
-					printf("%c ",buffer[i]);
-				else
-					printf("  ");
-			}
-			printf("\n");
+			char* str = buf2string(buffer, len);
+			printf("%s\n",str);
+			free(str);
 			int32_t msglen = 0;
 			int lenlen = varint(buffer, &msglen);
 			printf("Message length: %d\n", msglen);
@@ -176,6 +167,7 @@ void* handle(void* arg){
 }
 
 void intHandler(int dummy) {
+	(void) dummy;
 	printf("\nQuitting Gracefully...\n");
 	RUN = 0;
 	shutdown(listen_fd, SHUT_RDWR);
@@ -183,6 +175,7 @@ void intHandler(int dummy) {
 
 // Handle thread management and cleanup
 void* updateThreads(void* arg){
+	(void) arg;
 	while(RUN){
 		sem_wait(&thread_top_reload);
 		sem_wait(&thread_del_queue);
@@ -221,6 +214,8 @@ void* updateThreads(void* arg){
 // Handle binding to port and setting up listen and master threads
 int main(int argc, char** argv)
 {
+	(void) argc;
+	(void) argv;
 	signal(SIGINT, intHandler);
 	sem_init(&thread_top_fresh, 0, 1);
 	sem_init(&thread_top_reload, 0, 0);
@@ -233,7 +228,7 @@ int main(int argc, char** argv)
         struct sockaddr_in server_addr = {
 		.sin_family = AF_INET,
 		.sin_port = htons(SERVER_PORT),
-		.sin_addr = htonl(INADDR_ANY),
+		.sin_addr = {htonl(INADDR_ANY)},
 		.sin_zero = {0}
 	};
 	if (bind(listen_fd, (const struct sockaddr *)&server_addr, sizeof(server_addr))<0){
