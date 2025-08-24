@@ -140,25 +140,34 @@ void* handle(void* arg){
 	return NULL;
 }
 
-int ipv4listen(int SERVER_PORT, int QUEUE_SIZE){
+int ipv4listen(int port, int queue_size){
 	int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
 	if (listen_fd == -1) {
-		perror("Socket Creation Failed");
+		FATAL("Socket Creation Failed");
 		exit(EXIT_FAILURE);
 	}
         struct sockaddr_in server_addr = {
 		.sin_family = AF_INET,
-		.sin_port = htons(SERVER_PORT),
+		.sin_port = htons(port),
 		.sin_addr = {htonl(INADDR_ANY)},
 		.sin_zero = {0}
 	};
 	if (bind(listen_fd, (const struct sockaddr *)&server_addr, sizeof(server_addr))<0){
-		perror("Socket Binding Failed");
+		FATAL("Socket Binding Failed");
 		exit(EXIT_FAILURE);
 	}
-	if (listen(listen_fd, QUEUE_SIZE)<0){
-		perror("Socket Listening Failed");
+	if (listen(listen_fd, queue_size)<0){
+		FATAL("Socket Listening Failed");
 		exit(EXIT_FAILURE);
 	}
 	return listen_fd;
+}
+
+int listen2accept(int sock){
+	int conn_fd = accept(sock, NULL, NULL);
+	if (conn_fd<0){
+		if (RUN) ERROR("Socket Accepting Failed");
+		return -1;
+	}
+	return conn_fd;
 }

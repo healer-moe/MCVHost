@@ -15,12 +15,11 @@
 #include <thread.h>
 
 #define SERVER_PORT 8080
-#define QUEUE_SIZE 10
 
 int RUN=1;
 int listen_fd;
 
-int LOG_SEV = LOG_SEV_TRACE;
+int LOG_SEV = LOG_SEV_INFO;
 
 void intHandler(int dummy) {
 	(void) dummy;
@@ -29,28 +28,16 @@ void intHandler(int dummy) {
 	shutdown(listen_fd, SHUT_RDWR);
 }
 
-// Handle binding to port and setting up listen and master threads
 int main(int argc, char** argv)
 {
 	(void) argc;
 	(void) argv;
 	signal(SIGINT, intHandler);
-	listen_fd = ipv4listen(SERVER_PORT, QUEUE_SIZE);
+	listen_fd = ipv4listen(SERVER_PORT, 20);
 	pthread_t mthread = initThreadManager();
 	while(RUN){
-		int conn_fd = accept(listen_fd, NULL, NULL);
-		if (conn_fd<0){
-			if (RUN) perror("Socket Accepting Failed");
-			continue;
-		}
-		int *arg = malloc(sizeof(*arg));
-		*arg = conn_fd;
-		pthread_t thread;
-		if (pthread_create(&thread, NULL, &handle, arg)!=0){
-			free(arg);
-			perror("Thread Creation Failed");
-		}
-		addThread(thread, conn_fd);
+		int conn_fd = listen2accept(listen_fd);
+		if (conn_fd>0) addThread(&handle, conn_fd);
 	}
 	close(listen_fd);
 	closeThreadManager(mthread);

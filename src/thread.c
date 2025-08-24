@@ -5,7 +5,6 @@
 #include <semaphore.h>
 #include <unistd.h>
 #include <logger.h>
-#define QUEUE_SIZE 10
 
 static sem_t thread_top_fresh;
 static sem_t thread_top_reload;
@@ -61,9 +60,16 @@ void markForDeletion(pthread_t id){
 	sem_post(&thread_top_reload);
 }
 
-void addThread(pthread_t id, int sock){
+void addThread(void* handle(void*), int sock){
+	int *arg = malloc(sizeof(*arg));
+	*arg = sock;
+	pthread_t thread;
+	if (pthread_create(&thread, NULL, handle, arg)!=0){
+		free(arg);
+		ERROR("Thread Creation Failed");
+	}
 	sem_wait(&thread_top_fresh);
-	THREADS[THREADS_TOP][0]=id;
+	THREADS[THREADS_TOP][0]=thread;
 	THREADS[THREADS_TOP][1]=sock;
 	if(sem_post(&thread_top_reload)<0){
 		ERROR("Semaphore Error");
