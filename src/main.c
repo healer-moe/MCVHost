@@ -59,80 +59,70 @@ void* handle(void* arg){
 			char* str = buf2string(buffer, len);
 			printf("%s\n",str);
 			free(str);
-			int32_t msglen = 0;
-			int lenlen = varint(buffer, &msglen);
-			printf("Message length: %d\n", msglen);
-			if (buffer[lenlen]==0x00){
-				int cpos = lenlen+1;
-				printf("Handshake received\n");
-				int32_t protover = 0;
-				int temp;
-				temp = varint(&buffer[cpos], &protover);
-				if (temp<0){
-					perror("VarInt Error");
+			int status = getHandshakeServer(buffer, str);
+			if (status==0){
+				printf("Server: %s\n", str);
+				struct addrinfo hints = {
+					.ai_family = AF_UNSPEC,
+					.ai_socktype = SOCK_STREAM,
+					.ai_flags = 0,
+					.ai_protocol = 0
+				};
+				struct addrinfo *result, *rp;
+				free(str);
+				char testserver[] = "mc.hlr.moe";
+				char port[] = "25565";
+				if (getaddrinfo(testserver, port, &hints, &result)!=0){
+					fprintf(stderr, "Lookup error: %d [%s]\n", errno, strerror(errno));
 				} else {
-					printf("Protocol version: %d\n", protover);
-					cpos+=temp;
-					int32_t strlen = 0;
-					temp = varint(&buffer[cpos], &strlen);
-					if (temp<0){
-						perror("VarInt Error");
-					} else {
-						printf("String length: %d\n", strlen);
-						cpos+=temp;
-						char* server = malloc(strlen+1);
-						server[strlen]=0;
-						strncpy(server, &buffer[cpos], strlen);
-						printf("Server: %s\n", server);
-						struct addrinfo hints = {
-							.ai_family = AF_UNSPEC,
-							.ai_socktype = SOCK_STREAM,
-							.ai_flags = 0,
-							.ai_protocol = 0
-						};
-						struct addrinfo *result, *rp;
-						free(server);
-						char testserver[] = "mc.hlr.moe";
-						char port[] = "25565";
-						if (getaddrinfo(testserver, port, &hints, &result)!=0){
-							fprintf(stderr, "Lookup error: %d [%s]\n", errno, strerror(errno));
-						} else {
-							for (rp = result; rp != NULL; rp = rp->ai_next){
-								sfd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
-								if (sfd==-1) continue;
-								void *ptr;
-								switch (rp->ai_family){
-									case AF_INET:
-										ptr = &((struct sockaddr_in *) rp->ai_addr)->sin_addr;
-										break;
-									case AF_INET6:
-										ptr = &((struct sockaddr_in6 *) rp->ai_addr)->sin6_addr;
-										break;
-								}
-								char ip[INET6_ADDRSTRLEN] = {0};
-								inet_ntop(rp->ai_addr->sa_family, ptr, ip, INET6_ADDRSTRLEN);
-								printf("Address: %s\n", ip);
-								if (connect(sfd, rp->ai_addr, rp->ai_addrlen) != -1){
-									uplink = 1;
-									int *args = malloc(sizeof(int)*2);
-									args[0]=conn_fd;
-									args[1]=sfd;
-									pthread_create(&ferrythread, NULL, &ferry, args);
-									break;
-								} else {
-									fprintf(stderr, "Could not connect: %d [%s]\n", errno, strerror(errno));
-								}
-								close(sfd);
-							}
-							if (rp == NULL){
-								fprintf(stderr, "Could not connect to any\n");
+					for (rp = result; rp != NULL; rp = rp->ai_next){
+						sfd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
+						if (sfd==-1) continue;
+						void *ptr;
+						switch (rp->ai_family){
+							case AF_INET:
+								ptr = &((struct sockaddr_in *) rp->ai_addr)->sin_addr;
 								break;
-							}
-							freeaddrinfo(result);
+							case AF_INET6:
+								ptr = &((struct sockaddr_in6 *) rp->ai_addr)->sin6_addr;
+								break;
 						}
+						char ip[INET6_ADDRSTRLEN] = {0};
+						inet_ntop(rp->ai_addr->sa_family, ptr, ip, INET6_ADDRSTRLEN);
+						printf("Address: %s\n", ip);
+						if (connect(sfd, rp->ai_addr, rp->ai_addrlen) != -1){
+							uplink = 1;
+							int *args = malloc(sizeof(int)*2);
+							args[0]=conn_fd;
+							args[1]=sfd;
+							pthread_create(&ferrythread, NULL, &ferry, args);
+							break;
+						} else {
+							fprintf(stderr, "Could not connect: %d [%s]\n", errno, strerror(errno));
+						}
+						close(sfd);
 					}
+					if (rp == NULL){
+						fprintf(stderr, "Could not connect to any\n");
+						break;
+					}
+					freeaddrinfo(result);
 				}
 			} else {
+				switch (status) {
+					case -1:
+						printf("Message Length not valid\n");
+						break;
+					case -2:
+						printf("Message not Handshake\n");
+						break;
+					case -3:
+						printf("MC Protocol not valid\n");
+						break;
+					case -4:
+						printf("Server string length not valid\n");
+						break;
+				}
 				break;
 			}
 		}
