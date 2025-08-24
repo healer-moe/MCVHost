@@ -59,6 +59,7 @@ void* handle(void* arg){
 			char* str = buf2string(buffer, len);
 			printf("%s\n",str);
 			free(str);
+			str=NULL;
 			int status = getHandshakeServer(buffer, str);
 			if (status==0){
 				printf("Server: %s\n", str);
