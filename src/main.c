@@ -1,7 +1,6 @@
 #include <errno.h>
 #include <netinet/in.h>
 #include <signal.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -14,6 +13,7 @@
 #include <pthread.h>
 #include <utility.h>
 #include <mc.h>
+#include <logger.h>
 
 #define SERVER_PORT 8080
 #define QUEUE_SIZE 10
@@ -27,6 +27,8 @@ int listen_fd;
 sem_t thread_top_fresh;
 sem_t thread_top_reload;
 sem_t thread_del_queue;
+
+int LOG_SEV = LOG_SEV_TRACE;
 
 // Handle remote server to client forwarding
 void* ferry(void* arg){
@@ -56,12 +58,15 @@ void* handle(void* arg){
 		int len = recv(conn_fd, buffer, 1024, 0);
 		if (len==0) break;
 		if (!uplink){
-			char* str = buf2string(buffer, len);
-			printf("%s\n",str);
-			free(str);
+			char* str;
+			IFTRACE{
+				str = buf2string(buffer, len);
+				TRACE("\n%s",str);
+				free(str);
+			}
 			int status = getHandshakeServer(buffer, &str);
 			if (status==0){
-				printf("Server: %s\n", str);
+				DEBUG("Server: %s", str);
 				struct addrinfo hints = {
 					.ai_family = AF_UNSPEC,
 					.ai_socktype = SOCK_STREAM,
@@ -73,7 +78,7 @@ void* handle(void* arg){
 				char testserver[] = "mc.hlr.moe";
 				char port[] = "25565";
 				if (getaddrinfo(testserver, port, &hints, &result)!=0){
-					fprintf(stderr, "Lookup error: %d [%s]\n", errno, strerror(errno));
+					ERROR("Lookup error: %d [%s]", errno, strerror(errno));
 				} else {
 					for (rp = result; rp != NULL; rp = rp->ai_next){
 						sfd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
@@ -89,7 +94,7 @@ void* handle(void* arg){
 						}
 						char ip[INET6_ADDRSTRLEN] = {0};
 						inet_ntop(rp->ai_addr->sa_family, ptr, ip, INET6_ADDRSTRLEN);
-						printf("Address: %s\n", ip);
+						DEBUG("Address: %s", ip);
 						if (connect(sfd, rp->ai_addr, rp->ai_addrlen) != -1){
 							uplink = 1;
 							int *args = malloc(sizeof(int)*2);
@@ -98,12 +103,12 @@ void* handle(void* arg){
 							pthread_create(&ferrythread, NULL, &ferry, args);
 							break;
 						} else {
-							fprintf(stderr, "Could not connect: %d [%s]\n", errno, strerror(errno));
+							WARN("Could not connect: %d [%s]", errno, strerror(errno));
 						}
 						close(sfd);
 					}
 					if (rp == NULL){
-						fprintf(stderr, "Could not connect to any\n");
+						ERROR("Could not connect to any IP for server");
 						break;
 					}
 					freeaddrinfo(result);
@@ -111,16 +116,16 @@ void* handle(void* arg){
 			} else {
 				switch (status) {
 					case -1:
-						printf("Message Length not valid\n");
+						DEBUG("Message Length not valid");
 						break;
 					case -2:
-						printf("Message not Handshake\n");
+						DEBUG("Message not Handshake");
 						break;
 					case -3:
-						printf("MC Protocol not valid\n");
+						DEBUG("MC Protocol not valid");
 						break;
 					case -4:
-						printf("Server string length not valid\n");
+						DEBUG("Server string length not valid");
 						break;
 				}
 				break;

@@ -1,4 +1,5 @@
 #include <mc.h>
+#include <logger.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,21 +25,21 @@ int getHandshakeServer(char* buffer, char** server){
 	int32_t vtemp = 0;
 	temp = varint(buffer, &vtemp);
 	if (temp<0) return -1;
-	printf("Message length: %d\n", vtemp);
+	TRACE("Message length: %d", vtemp);
 	if (buffer[temp]!=0x00) return -2;
-	printf("Handshake received\n");
+	TRACE("Handshake received");
 	int cpos = temp+1;
 	temp = varint(&buffer[cpos], &vtemp);
 	if (temp<0) return -3;
-	printf("Protocol version: %d\n", vtemp);
+	TRACE("Protocol version: %d", vtemp);
 	cpos+=temp;
 	temp = varint(&buffer[cpos], &vtemp);
 	if (temp<0) return -4;
-	printf("String length: %d\n", vtemp);
+	TRACE("String length: %d", vtemp);
 	cpos+=temp;
 	*server = malloc(vtemp+1);
 	(*server)[vtemp]=0;
 	strncpy(*server, &buffer[cpos], vtemp);
-	printf("Server: %s\n", *server);
+	TRACE("Server: %s", *server);
 	return 0;
 }
