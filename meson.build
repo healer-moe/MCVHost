@@ -10,7 +10,8 @@ incdir = include_directories('include')
 src_files = files(
   'src/main.c',
   'src/utility.c',
-  'src/mc.c'
+  'src/mc.c',
+  'src/network.c'
 )
 
 # Executable

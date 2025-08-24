@@ -1,4 +1,3 @@
-#include <errno.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -14,6 +13,7 @@
 #include <utility.h>
 #include <mc.h>
 #include <logger.h>
+#include <network.h>
 
 #define SERVER_PORT 8080
 #define QUEUE_SIZE 10
@@ -67,51 +67,18 @@ void* handle(void* arg){
 			int status = getHandshakeServer(buffer, &str);
 			if (status==0){
 				DEBUG("Server: %s", str);
-				struct addrinfo hints = {
-					.ai_family = AF_UNSPEC,
-					.ai_socktype = SOCK_STREAM,
-					.ai_flags = 0,
-					.ai_protocol = 0
-				};
-				struct addrinfo *result, *rp;
 				free(str);
 				char testserver[] = "mc.hlr.moe";
 				char port[] = "25565";
-				if (getaddrinfo(testserver, port, &hints, &result)!=0){
-					ERROR("Lookup error: %d [%s]", errno, strerror(errno));
+				sfd = server2socket(testserver, port);
+				if (sfd > 0) {
+					uplink = 1;
+					int *args = malloc(sizeof(int)*2);
+					args[0]=conn_fd;
+					args[1]=sfd;
+					pthread_create(&ferrythread, NULL, &ferry, args);
 				} else {
-					for (rp = result; rp != NULL; rp = rp->ai_next){
-						sfd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
-						if (sfd==-1) continue;
-						void *ptr;
-						switch (rp->ai_family){
-							case AF_INET:
-								ptr = &((struct sockaddr_in *) rp->ai_addr)->sin_addr;
-								break;
-							case AF_INET6:
-								ptr = &((struct sockaddr_in6 *) rp->ai_addr)->sin6_addr;
-								break;
-						}
-						char ip[INET6_ADDRSTRLEN] = {0};
-						inet_ntop(rp->ai_addr->sa_family, ptr, ip, INET6_ADDRSTRLEN);
-						DEBUG("Address: %s", ip);
-						if (connect(sfd, rp->ai_addr, rp->ai_addrlen) != -1){
-							uplink = 1;
-							int *args = malloc(sizeof(int)*2);
-							args[0]=conn_fd;
-							args[1]=sfd;
-							pthread_create(&ferrythread, NULL, &ferry, args);
-							break;
-						} else {
-							WARN("Could not connect: %d [%s]", errno, strerror(errno));
-						}
-						close(sfd);
-					}
-					if (rp == NULL){
-						ERROR("Could not connect to any IP for server");
-						break;
-					}
-					freeaddrinfo(result);
+					break;
 				}
 			} else {
 				switch (status) {
