@@ -19,7 +19,7 @@ int varint(char* buffer, int32_t* value){
 	return position/7+1;
 }
 
-int getHandshakeServer(char* buffer, char* server){
+int getHandshakeServer(char* buffer, char** server){
 	int temp;
 	int32_t vtemp = 0;
 	temp = varint(buffer, &vtemp);
@@ -36,9 +36,9 @@ int getHandshakeServer(char* buffer, char* server){
 	if (temp<0) return -4;
 	printf("String length: %d\n", vtemp);
 	cpos+=temp;
-	server = malloc(vtemp+1);
-	server[vtemp]=0;
-	strncpy(server, &buffer[cpos], vtemp);
-	printf("Server: %s\n", server);
+	*server = malloc(vtemp+1);
+	(*server)[vtemp]=0;
+	strncpy(*server, &buffer[cpos], vtemp);
+	printf("Server: %s\n", *server);
 	return 0;
 }
