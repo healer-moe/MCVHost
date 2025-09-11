@@ -19,13 +19,28 @@
 int RUN=1;
 int listen_fd;
 
-int LOG_SEV = LOG_SEV_INFO;
+int LOG_SEV = LOG_SEV_TRACE;
+
+int quit_count = 0;
 
 void intHandler(int dummy) {
 	(void) dummy;
-	printf("\nQuitting Gracefully...\n");
-	RUN = 0;
-	shutdown(listen_fd, SHUT_RDWR);
+	switch (quit_count){
+		case 0:
+			printf("\nQuitting Gracefully...\n");
+			RUN = 0;
+			shutdown(listen_fd, SHUT_RDWR);
+			quit_count++;
+			break;
+		case 1:
+			printf("\nUse ^C once more to force quit.\n");
+			quit_count++;
+			break;
+		case 2:
+			exit(EXIT_FAILURE);
+			break;
+
+	}
 }
 
 int main(int argc, char** argv)

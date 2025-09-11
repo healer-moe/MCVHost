@@ -8,11 +8,13 @@ incdir = include_directories('include')
 
 # Source files
 src_files = files(
+  'src/bst.c',
+  'src/linkedlist.c',
   'src/main.c',
-  'src/utility.c',
   'src/mc.c',
   'src/network.c',
-  'src/thread.c'
+  'src/thread.c',
+  'src/utility.c'
 )
 
 # Executable

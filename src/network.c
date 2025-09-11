@@ -1,4 +1,7 @@
 #include <logger.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -42,7 +45,12 @@ int server2socket(char* server, char* port){
 			inet_ntop(rp->ai_addr->sa_family, ptr, ip, INET6_ADDRSTRLEN);
 			DEBUG("Address: %s", ip);
 		}
+		uint32_t userTimeout = 5000;
+		setsockopt(sfd, IPPROTO_TCP, TCP_USER_TIMEOUT, &userTimeout, sizeof(userTimeout));
 		if (connect(sfd, rp->ai_addr, rp->ai_addrlen) != -1){
+			uint32_t userTimeout = 0;
+			setsockopt(sfd, IPPROTO_TCP, TCP_USER_TIMEOUT, &userTimeout, sizeof(userTimeout));
+			DEBUG("Connection acheived");
 			break;
 		} else {
 			WARN("Could not connect: %d [%s]", errno, strerror(errno));
@@ -95,10 +103,12 @@ void* handle(void* arg){
 			if (status==0){
 				DEBUG("Server: %s", str);
 				free(str);
-				char testserver[] = "mc.hlr.moe";
+				char testserver[] = "buildtheearth.net";
 				char port[] = "25565";
 				sfd = server2socket(testserver, port);
+				DEBUG("connected to server?");
 				if (sfd > 0) {
+					DEBUG("connected to server");
 					uplink = 1;
 					int *args = malloc(sizeof(int)*2);
 					args[0]=conn_fd;
@@ -129,13 +139,16 @@ void* handle(void* arg){
 			}
 		}
 		send(sfd, buffer, len, MSG_NOSIGNAL);
-
+		DEBUG("run: %d", RUN);
 	}
 	if (uplink){
 		shutdown(sfd, SHUT_RDWR);
+		DEBUG("waiting for uplink close");
 		pthread_join(ferrythread, NULL);
+		DEBUG("waiting for uplink close ended");
 		close(sfd);
 	}
+	DEBUG("Marking for deletion");
 	markForDeletion(pthread_self());
 	return NULL;
 }

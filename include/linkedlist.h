@@ -12,5 +12,6 @@ typedef LL_node* LL_list;
 int LL_prepend(LL_list* list, void* value);
 int LL_delete(LL_list* list, LL_node* node);
 int LL_free(LL_list* list);
+int LL_swap(LL_list* src, LL_list* dest, LL_node* node);
 
 #endif
